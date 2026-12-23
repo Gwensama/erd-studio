@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="erd-version" content="7">
+<meta name="erd-version" content="8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 /* nền sáng/tối: theo lựa chọn đã lưu; chưa chọn thì theo máy (app trên máy đặt sẵn nền tối trong main.js) */
@@ -1641,13 +1641,29 @@ function sparks(cv,count,layout){
 var dots=sparks($('dots'),300,(w,h)=>({cx:w/2,cy:h/2,R:w*.56,q:Math.min(.68,h/w*.95),hx:Math.min(300,w*.4),hy:h*.3}));
 ring=sparks($('ring'),300,(w,h)=>({cx:w/2,cy:h*.46,R:Math.min(w*.58,h*.98),q:.74,hx:Math.min(350,w*.47),hy:Math.min(265,h*.38)}));
 
+/* app trên máy vừa tự đổi sang bản mới: quay lại đúng sơ đồ, chỗ đang xem và lịch sử hoàn tác */
+const RESUME=KEY+'-resume';
+addEventListener('pagehide',()=>{
+  try{const from=Math.max(0,hi-30);disk.setItem(RESUME,JSON.stringify(cur?{cur,view,hist:hist.slice(from),hi:hi-from}:{}))}catch(_){}
+});
+function resume(){
+  const r=JSON.parse(disk.getItem(RESUME));disk.removeItem(RESUME);
+  const b=r?.cur&&readBoard(r.cur);if(!b)return false;
+  openBoard(b.d,b.id);
+  if(r.hist?.[r.hi]){hist=r.hist;hi=r.hi}
+  view=r.view;applyView();buttons();
+  return true;
+}
+
 function start(saved){
   migrate();
   /* chờ phông (đã nhúng sẵn) để chữ và khung đo đúng ngay từ đầu */
   Promise.all(['400 13px "Google Sans Flex"','600 14px "Google Sans Flex"'].map(f=>document.fonts.load(f,'Aaăđơư'))).catch(()=>{}).then(()=>{
-    let back=false;
-    if(saved.d){try{openBoard(normalize(saved.d),saved.cur);back=true}catch(_){}}
+    let back=false;const updated=new URLSearchParams(location.search).has('updated');
+    if(updated){try{back=resume()}catch(_){}}
+    if(!back&&saved.d){try{openBoard(normalize(saved.d),saved.cur);back=true}catch(_){}}
     if(!back)goHome();
+    if(updated)toast('Đã cập nhật lên bản mới.');
   });
 }
 window.claude?.hot?.snapshot(()=>cur?{d,cur}:{});
