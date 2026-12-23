@@ -8,7 +8,7 @@ nativeTheme.themeSource = 'dark';
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 900, minHeight: 600,
-    title: 'ERD Studio', backgroundColor: '#04060c',
+    title: 'ERD Studio', backgroundColor: '#0e1017',
     autoHideMenuBar: true, // bấm Alt để hiện lại menu
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
