@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="erd-version" content="8">
+<meta name="erd-version" content="9">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 /* nền sáng/tối: theo lựa chọn đã lưu; chưa chọn thì theo máy (app trên máy đặt sẵn nền tối trong main.js) */
@@ -429,7 +429,7 @@ button:active:not(:disabled){scale:.97}
 <div id="toast"></div>
 <script>
 "use strict";
-const KEY='erd-app-v1', $=id=>document.getElementById(id), svg=$('svg'), world=$('world'), side=$('side');
+const KEY='erd-app-v1'+(window.ERD_SPACE||''), $=id=>document.getElementById(id), svg=$('svg'), world=$('world'), side=$('side');
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Number.isFinite(+v)?+v:0;
@@ -1379,12 +1379,15 @@ function thumb(data){
       :`<rect class="te" x="${x}" y="${y}" width="${o.w}" height="${o.h}" rx="10"/>`)
       +(o.text?label(o.x,o.y,o.text.split('\n')[0],Math.max(60,o.w-16)):'')+'</g>';
   }
+  /* khoảng cách tới ô gần nhất cùng hàng (hoặc cùng cột), để ô nới ra không đè lên nhau */
+  const room=(e,along,across,span)=>d.entities.reduce((m,o)=>o!==e&&Math.abs(o[across]-e[across])<span?Math.min(m,Math.abs(o[along]-e[along])):m,1e9)-10;
   for(const e of d.entities){
     /* ô nới ra theo tên dài, chỉ bóp chữ khi vẫn không vừa */
-    const W=Math.min(300,Math.max(210,twd(e.name,32)+32));
-    at.set(e.id,[e.x,e.y]);add(e.x,e.y,W,H);
-    const x=e.x-W/2,y=e.y-H/2;
-    nodes+=`<g class="c${e.color}"><rect class="te" x="${x}" y="${y}" width="${W}" height="${H}" rx="22"/>`
+    const W=Math.max(size(e).w,Math.min(300,Math.max(210,twd(e.name,32)+32),room(e,'x','y',H)));
+    const h=chen?Math.max(48,Math.min(H,room(e,'y','x',W))):H;
+    at.set(e.id,[e.x,e.y]);add(e.x,e.y,W,h);
+    const x=e.x-W/2,y=e.y-h/2;
+    nodes+=`<g class="c${e.color}"><rect class="te" x="${x}" y="${y}" width="${W}" height="${h}" rx="22"/>`
       +(chen?label(e.x,e.y,e.name,W-28)
         :label(e.x,y+23,e.name,W-28)+`<path class="tl" d="M${x} ${y+45}h${W}"/><path class="rows" d="M${x+24} ${y+62}h${W*.55}M${x+24} ${y+78}h${W*.38}"/>`)+'</g>';
   }
@@ -1406,7 +1409,7 @@ const icon=p=>`<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 /* enter: các thẻ hiện lần lượt, trừ thẻ đang thu về; fresh: chỉ thẻ vừa tạo */
 function renderHome(enter,skip,fresh){
   const list=boards();
-  $('homeNote').textContent=list.length?`${list.length} sơ đồ, lưu trên máy này`:'Chưa có sơ đồ nào. Tạo sơ đồ đầu tiên hoặc bắt đầu từ mẫu.';
+  $('homeNote').textContent=list.length?`${list.length} sơ đồ, ${window.ERD_WHERE||'lưu trên máy này'}`:'Chưa có sơ đồ nào. Tạo sơ đồ đầu tiên hoặc bắt đầu từ mẫu.';
   const op=(name,label,path)=>`<button class="icon" data-op="${name}" title="${label}" aria-label="${label}">${icon(path)}</button>`;
   let n=0;
   const cls=id=>`${fresh===id&&id||enter&&(skip==null||skip!==id)?' in':''}" style="--i:${Math.min(n++,12)}`;
@@ -1562,7 +1565,7 @@ const themeLabel=()=>{
 };
 $('theme').onclick=()=>{
   const t=isDark()?'light':'dark',root=document.documentElement;
-  const set=()=>{root.dataset.theme=t;themeLabel();try{localStorage.setItem(KEY+'-theme',t)}catch(_){}};
+  const set=()=>{root.dataset.theme=t;themeLabel();try{localStorage.setItem('erd-app-v1-theme',t)}catch(_){}};
   if(!document.startViewTransition||calm.matches)return set();
   const r=$('theme').getBoundingClientRect(),x=r.left+20,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
   root.classList.add('vt-theme');
