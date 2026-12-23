@@ -1,1 +1,15 @@
 # erd-studio
+
+Ứng dụng vẽ mô hình ERD (Chen và Crow's Foot), chạy trên Windows và Mac.
+
+- `web/index.html`: toàn bộ giao diện và chức năng. Sửa ở đây.
+- `app/`: bản đóng gói trong ứng dụng, tạo bằng `python3 sync.py`.
+- App đã cài tải `app/index.html` từ nhánh `main` mỗi lần mở.
+
+## Phát hành bản cập nhật
+
+1. Sửa `web/index.html` và tăng số trong `<meta name="erd-version">`.
+2. Chạy `python3 sync.py`.
+3. Commit và đẩy lên `main`.
+
+Thay đổi ở `main.js`, `updater.js` hoặc biểu tượng thì phải build và cài lại.
