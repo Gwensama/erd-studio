@@ -1,11 +1,15 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, nativeTheme } = require('electron');
 const path = require('path');
 const { currentPage, checkForUpdate } = require('./updater');
+
+// thanh tiêu đề và hộp thoại của hệ điều hành cũng nền tối cho khớp giao diện
+nativeTheme.themeSource = 'dark';
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360, height: 860, minWidth: 900, minHeight: 600,
-    title: 'ERD Studio', backgroundColor: '#0f3a34',
+    title: 'ERD Studio', backgroundColor: '#04060c',
+    autoHideMenuBar: true, // bấm Alt để hiện lại menu
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
   win.loadFile(currentPage());
