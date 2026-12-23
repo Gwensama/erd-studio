@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 Name "ERD Studio"
-OutFile "../dist/ERD-Studio-Setup.exe"
+OutFile "..\dist\ERD-Studio-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\ERD Studio"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -17,7 +17,7 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "Vietnamese"
 Section
   SetOutPath "$INSTDIR\app-files"
-  File /r "../dist/win-unpacked/*.*"
+  File /r "..\dist\win-unpacked\*.*"
   SetOutPath "$INSTDIR"
   File "icon.ico"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
