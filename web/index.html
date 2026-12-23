@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="erd-version" content="4">
+<meta name="erd-version" content="5">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ERD Studio</title>
 <meta name="claude:search" content="Công cụ vẽ mô hình ERD (thực thể - mối kết hợp) trên trình duyệt. Thêm thực thể, thuộc tính, quan hệ, chuyển giữa ký hiệu Chen và Crow's Foot, sinh mã SQL và xuất ảnh PNG, SVG, JSON. Also an entity relationship diagram editor, similar to dbdiagram or draw.io.">
@@ -60,6 +60,9 @@ main{flex:1;display:flex;min-height:0}
 #lib .tpls button::before{content:"";width:12px;height:10px;border:1.5px solid var(--mute);border-top-width:4px;border-radius:2px;margin-right:3px}
 #bar{position:absolute;display:flex;gap:3px;align-items:center;padding:4px;z-index:2;white-space:nowrap}
 #bar[hidden]{display:none}
+#mult{display:flex;gap:4px;align-items:center;padding:5px 6px 5px 12px;z-index:3;white-space:nowrap}
+#mult[hidden]{display:none}
+#mult button{padding:3px 8px;font-variant-numeric:tabular-nums}
 #bar button{border-color:transparent;background:transparent;box-shadow:none;padding:4px 9px}
 #bar button:hover{background:var(--soft)}
 #bar .sw{width:18px;height:18px;margin:0 1px;padding:0;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
@@ -116,6 +119,8 @@ dialog label{display:inline-flex;gap:6px;align-items:center;margin-right:16px}
 .head+.t,g[data-ent] .tb{letter-spacing:.01em}
 .tb{font-weight:700}
 .tm{fill:var(--mute);font-size:11px}
+.t.mm{paint-order:stroke;stroke:var(--sheet);stroke-width:4px;stroke-linejoin:round;cursor:pointer;font-variant-numeric:tabular-nums}
+.sel .t.mm{fill:var(--acc)}
 .c0{--ent:var(--c0)}
 .c1{--ent:#3d56d6}
 .c2{--ent:#0d7f63}
@@ -186,6 +191,7 @@ dialog label{display:inline-flex;gap:6px;align-items:center;margin-right:16px}
       <g id="world"></g>
     </svg>
     <div id="bar" class="float" hidden></div>
+    <div id="mult" class="float" hidden></div>
     <div id="zoom" class="float"><button id="zo" aria-label="Thu nhỏ">−</button><button id="fit">Vừa khung</button><button id="zi" aria-label="Phóng to">+</button></div>
     <div id="hint" role="status"></div>
     <dl id="tblock"><div><dt>Tên sơ đồ</dt><dd id="tbName"></dd></div><div><dt>Ký hiệu</dt><dd id="tbNot"></dd></div><div><dt>Thực thể</dt><dd id="tbE"></dd></div><div><dt>Quan hệ</dt><dd id="tbR"></dd></div></dl>
@@ -324,24 +330,25 @@ function ellipseAttr(a,p,cx,cy,owner,weak){
   return s+'</g>';
 }
 function drawChen(){
-  let lines='',nodes='';
+  let lines='',nodes='',marks='';
   const dirs=new Map(d.entities.map(e=>[e.id,[]]));
   for(const r of d.relations){
     const a=E(r.a),b=E(r.b),m=diamondPos(r),self=r.a===r.b;
-    const both=r.ea.max==='N'&&r.eb.max==='N';
-    /* [thực thể, nhãn bản số, tham gia toàn phần, độ lệch] */
-    const ends=[[a,r.ea.max,r.eb.min===1,self?-16:0],[b,both?'M':r.eb.max,r.ea.min===1,self?16:0]];
-    if(both){ends[0][1]='M';ends[1][1]='N'}
-    for(const[e,label,total,off]of ends){
+    /* [thực thể, bản số (min,max) của chính thực thể đó, độ lệch] */
+    const ends=[[a,'eb',self?-16:0],[b,'ea',self?16:0]];
+    for(const[e,key,off]of ends){
       const s={x:e.x,y:e.y+off};
       const p=self?[e.x+size(e).w/2,e.y+off]:clip(e,m.x,m.y);
-      const dx=m.x-p[0],dy=m.y-p[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+      const dx=m.x-p[0],dy=m.y-p[1],len=Math.hypot(dx,dy)||1;
+      let nx=-dy/len,ny=dx/len;
       dirs.get(e.id).push(Math.atan2(m.y-s.y,m.x-s.x));
       tips.push({kind:'rel',id:r.id,which:tips.filter(q=>q.id===r.id&&q.kind==='rel').length?'b':'a',x:p[0],y:p[1]});
       const g=`<g class="${sel===r.id?'sel':''}" data-id="${r.id}">`;
-      lines+=g+(total?line(p[0]+nx*2.5,p[1]+ny*2.5,m.x+nx*2.5,m.y+ny*2.5)+line(p[0]-nx*2.5,p[1]-ny*2.5,m.x-nx*2.5,m.y-ny*2.5):line(p[0],p[1],m.x,m.y))+`<line x1="${p[0]}" y1="${p[1]}" x2="${m.x}" y2="${m.y}" class="hit"/></g>`;
-      const t=Math.min(26,len/3);
-      nodes+=text(p[0]+dx/len*t+nx*12,p[1]+dy/len*t+ny*12+4,label,'tb');
+      lines+=g+line(p[0],p[1],m.x,m.y)+`<line x1="${p[0]}" y1="${p[1]}" x2="${m.x}" y2="${m.y}" class="hit"/></g>`;
+      /* nhãn nằm trên đường ngang, bên phải đường dọc; quan hệ đệ quy thì tách hai phía */
+      if(self?ny*off<0:ny>1e-6||(ny>=-1e-6&&nx<0)){nx=-nx;ny=-ny}
+      const t=Math.min(30,len/2),gap=Math.abs(nx)*17+Math.abs(ny)*8+3;
+      marks+=`<g class="${sel===r.id?'sel':''}"><title>Bấm để đổi bản số</title>${text(p[0]+dx/len*t+nx*gap,p[1]+dy/len*t+ny*gap+4,`(${r[key].min},${r[key].max})`,'tb mm','middle',`data-mult="${key}" data-of="${r.id}"`)}</g>`;
     }
     const w=Math.max(100,tw(r.name,false)+56),h=56;
     boxes.set(r.id,{x:m.x,y:m.y,w,h,k:'diamond'});
@@ -359,7 +366,7 @@ function drawChen(){
     for(const a of e.attrs){const p=pos.get(a.id);lines+=line(e.x,e.y,p.x,p.y);const c=clip(e,p.x,p.y);tips.push({kind:'attr',id:e.id,which:a.id,x:c[0],y:c[1]});nodes+=ellipseAttr(a,p,e.x,e.y,e.id,e.weak)}
     nodes+=`<g class="node c${e.color} ${sel===e.id||linking===e.id?'sel':''}" data-ent="${e.id}" data-id="${e.id}">${rect(e.x-s.w/2,e.y-s.h/2,s.w,s.h,'head eh',8)}${e.weak?rect(e.x-s.w/2+4,e.y-s.h/2+4,s.w-8,s.h-8,'ln ew',5):''}${text(e.x,e.y+5,e.name,'tb et')}</g>`;
   }
-  return lines+nodes;
+  return lines+nodes+marks;
 }
 
 function drawCrow(){
@@ -466,6 +473,7 @@ function draw(){
   applyView();
 }
 function applyView(){
+  $('mult').hidden=true;
   world.setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   const g=$('grid');g.setAttribute('patternTransform',`translate(${view.x} ${view.y}) scale(${view.k})`);
   placeBar();
@@ -656,6 +664,9 @@ const pointers=new Map();let drag=null,pinch=0;
 const local=ev=>{const r=svg.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top]};
 svg.addEventListener('pointerdown',ev=>{
   if(ev.button>1)return;
+  $('mult').hidden=true;
+  const mark=ev.button===0&&!ev.shiftKey&&linking===null&&ev.target.closest('[data-mult]');
+  if(mark){ev.preventDefault();openMult(mark);return}
   if(doubleTap(ev))return;
   if(document.activeElement&&side.contains(document.activeElement))document.activeElement.blur();
   svg.setPointerCapture(ev.pointerId);
@@ -835,6 +846,21 @@ function editInline(g){
   $('stage').append(i);i.select();
 }
 
+/* bấm vào bản số trên sơ đồ để chọn lại */
+function openMult(t){
+  const r=R(t.dataset.of),key=t.dataset.mult,who=E(key==='eb'?r.a:r.b),m=$('mult');
+  m.innerHTML=`<span>Mỗi <b>${esc(who.name)}</b></span>`+['0,1','1,1','0,N','1,N'].map(v=>`<button data-v="${v}" class="${v===r[key].min+','+r[key].max?'on':''}">(${v})</button>`).join('');
+  m.dataset.of=r.id;m.dataset.mult=key;m.hidden=false;
+  const b=t.getBoundingClientRect(),st=$('stage').getBoundingClientRect();
+  m.style.left=Math.max(8,Math.min(st.width-m.offsetWidth-8,b.left-st.left+b.width/2-m.offsetWidth/2))+'px';
+  let y=b.top-st.top-m.offsetHeight-8;if(y<8)y=b.bottom-st.top+8;
+  m.style.top=y+'px';
+}
+$('mult').onclick=ev=>{
+  const v=ev.target.closest('[data-v]'),m=$('mult'),r=v&&R(m.dataset.of);if(!r)return;
+  const[min,max]=v.dataset.v.split(',');r[m.dataset.mult]={min:+min,max};m.hidden=true;changed();
+};
+
 /* ---------- lệnh ---------- */
 function addEntity(x,y,weak){
   if(x===undefined){
@@ -949,7 +975,7 @@ function exportSVG(transparent,withBlock){
   const keep=sel,link=linking,many=[...multi];sel=linking=null;multi.clear();draw();
   const bb=world.getBBox(),body=world.innerHTML;
   sel=keep;linking=link;many.forEach(i=>multi.add(i));draw();
-  const vars={'--box':'#fff','--head':'#eef1fd','--edge':'#5d6679','--ink':'#161b26','--mute':'#667085','--acc':'#3d56d6','--c0':'#343d52'};
+  const vars={'--sheet':'#fff','--box':'#fff','--head':'#eef1fd','--edge':'#5d6679','--ink':'#161b26','--mute':'#667085','--acc':'#3d56d6','--c0':'#343d52'};
   let css=[...document.querySelector('style').sheet.cssRules].map(r=>r.cssText).filter(s=>/^\.(box|head|ln|dash|t|tb|tm|hit|c\d)\b/.test(s)).join('');
   for(const[k,v]of Object.entries(vars))css=css.split(`var(${k})`).join(v);
   const pad=30,v=info(),labels=['Tên sơ đồ','Ký hiệu','Thực thể','Quan hệ'];
