@@ -1,0 +1,52 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - package-lock.json
+      - main.js
+      - updater.js
+      - update.json
+      - app/**
+      - build/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win --x64 --dir --publish never
+      - name: Make the installer
+        run: |
+          nsis="/c/Program Files (x86)/NSIS/makensis.exe"
+          [ -x "$nsis" ] || choco install nsis -y
+          "$nsis" -V2 build/installer.nsi
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/ERD-Studio-Setup.exe --clobber
+          else
+            gh release create "$tag" dist/ERD-Studio-Setup.exe --target "$GITHUB_SHA" --title "ERD Studio ${tag#v}" --notes "Bộ cài cho Windows."
+          fi

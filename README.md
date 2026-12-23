@@ -13,3 +13,9 @@
 3. Commit và đẩy lên `main`.
 
 Thay đổi ở `main.js`, `updater.js` hoặc biểu tượng thì phải build và cài lại.
+
+## Bộ cài Windows
+
+Tải bản mới nhất: https://github.com/Gwensama/erd-studio/releases/latest/download/ERD-Studio-Setup.exe
+
+GitHub Actions (`.github/workflows/release.yml`) build lại bộ cài khi mã trong app thay đổi trên `main`. Tên release lấy từ `version` trong `package.json`.
