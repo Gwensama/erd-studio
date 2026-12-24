@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="erd-version" content="9">
+<meta name="erd-version" content="10">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 /* nền sáng/tối: theo lựa chọn đã lưu; chưa chọn thì theo máy (app trên máy đặt sẵn nền tối trong main.js) */
@@ -215,6 +215,7 @@ button.board.new i svg{width:22px;height:22px}
 .flags button.on,.flags button.on:hover:not(:disabled){background:var(--solid);color:var(--on-solid)}
 .card{margin:10px 0;padding:10px 12px;border-radius:14px;background:var(--rail)}
 .card select{margin:0 2px;padding:3px 6px}
+.card button{float:right;margin:-4px -4px 0 6px;padding:4px 8px}
 #side [data-act=addA]{width:100%;justify-content:center;border:1px dashed var(--soft);color:var(--mute)}
 button.danger{color:var(--bad)}
 /* hộp thoại, thông báo */
@@ -488,6 +489,7 @@ function normalize(o){
   const E=o.entities.map(e=>({id:id(e.id),name:String(e.name??''),x:num(e.x),y:num(e.y),weak:!!e.weak,color:[1,2,3,4].includes(e.color)?e.color:0,w:num(e.w),h:num(e.h),attrs:A(e.attrs)}));
   const has=new Set(E.map(e=>e.id)), end=c=>({min:c&&+c.min===1?1:0,max:c&&c.max==='N'?'N':'1'});
   const R=o.relations.filter(r=>has.has(r.a)&&has.has(r.b)).map(r=>({id:id(r.id),name:String(r.name??''),a:r.a,b:r.b,ea:end(r.ea),eb:end(r.eb),ident:!!r.ident,ox:num(r.ox),oy:num(r.oy),attrs:A(r.attrs)}));
+  o.relations.filter(r=>has.has(r.a)&&has.has(r.b)).forEach((r,i)=>{const more=(Array.isArray(r.more)?r.more:[]).filter(x=>has.has(x?.e)).map(x=>({e:x.e,c:end(x.c)}));if(more.length)R[i].more=more});
   const sid=new Set();
   const shapes=(Array.isArray(o.shapes)?o.shapes:[]).map(x=>{const n={id:id(x.id),kind:['rect','ellipse','diamond','text'].includes(x.kind)?x.kind:'rect',x:num(x.x),y:num(x.y),w:Math.max(30,num(x.w)),h:Math.max(24,num(x.h)),text:String(x.text??''),color:[1,2,3,4].includes(x.color)?x.color:0,dbl:!!x.dbl,dash:!!x.dash};return n});
   const links=(Array.isArray(o.links)?o.links:[]).map(x=>({id:id(x.id),from:id(x.from),to:id(x.to),label:String(x.label??''),bx:num(x.bx),by:num(x.by),arrow:!!x.arrow,dash:!!x.dash}));
@@ -500,6 +502,17 @@ function ensure(o){o.shapes??=[];o.links??=[];return o}
 const S=id=>d.shapes.find(x=>x.id===id), L=id=>d.links.find(x=>x.id===id);
 let d, sel=null, linking=null, view={x:0,y:0,k:1}, hist=[], hi=0;
 const E=id=>d.entities.find(e=>e.id===id), R=id=>d.relations.find(r=>r.id===id);
+/* mọi đầu nối của quan hệ: hai đầu gốc a, b rồi tới các thực thể nối thêm (more).
+   c là bản số (min,max) của chính thực thể ở đầu đó; key để tìm lại đầu nối */
+const parts=r=>[{key:'eb',e:r.a,c:r.eb},{key:'ea',e:r.b,c:r.ea},...(r.more||[]).map((x,i)=>({key:'m'+i,e:x.e,c:x.c}))];
+const part=(r,key)=>parts(r).find(p=>p.key===key);
+const many=r=>!!r.more?.length; /* từ ba đầu trở lên */
+function setParts(r,list){
+  [r.a,r.eb,r.b,r.ea]=[list[0].e,list[0].c,list[1].e,list[1].c];
+  if(list.length>2)r.more=list.slice(2).map(({e,c})=>({e,c}));else delete r.more;
+}
+/* đổi đầu nối mà hình thoi vẫn đứng yên chỗ cũ */
+function still(r,change){const p=diamondPos(r);change();const q=diamondPos(r);r.ox+=Math.round(p.x-q.x);r.oy+=Math.round(p.y-q.y)}
 
 /* kho lưu: localStorage; nếu trình xem chặn thì giữ tạm trong bộ nhớ */
 const disk=(()=>{try{localStorage.getItem(KEY);return localStorage}catch(_){const m=new Map();return{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i],get length(){return m.size}}}})();
@@ -605,16 +618,17 @@ function drawChen(){
   const dirs=new Map(d.entities.map(e=>[e.id,[]]));
   const avoid=d.entities.map(e=>({x:e.x,y:e.y,...size(e)}));
   for(const r of d.relations){
-    const a=E(r.a),b=E(r.b),m=diamondPos(r),self=r.a===r.b;
-    /* [thực thể, bản số (min,max) của chính thực thể đó, độ lệch] */
-    const ends=[[a,'eb',self?-16:0],[b,'ea',self?16:0]];
-    for(const[e,key,off]of ends){
+    const m=diamondPos(r),loop=r.a===r.b;
+    /* [thực thể, đầu nối, độ lệch] */
+    const ends=parts(r).map((n,i)=>[E(n.e),n,loop&&i<2?(i?16:-16):0]);
+    for(const[e,n,off]of ends){
+      const self=off!==0;
       const s={x:e.x,y:e.y+off};
       const p=self?[e.x+size(e).w/2,e.y+off]:clip(e,m.x,m.y);
       const dx=m.x-p[0],dy=m.y-p[1],len=Math.hypot(dx,dy)||1;
       let nx=-dy/len,ny=dx/len;
       dirs.get(e.id).push(Math.atan2(m.y-s.y,m.x-s.x));
-      tips.push({kind:'rel',id:r.id,which:tips.filter(q=>q.id===r.id&&q.kind==='rel').length?'b':'a',x:p[0],y:p[1]});
+      tips.push({kind:'rel',id:r.id,which:n.key,x:p[0],y:p[1]});
       const g=`<g class="${sel===r.id?'sel':''}" data-id="${r.id}">`;
       lines+=g+line(p[0],p[1],m.x,m.y,'wire')+`<line x1="${p[0]}" y1="${p[1]}" x2="${m.x}" y2="${m.y}" class="hit"/></g>`;
       /* nhãn nằm trên đường ngang, bên phải đường dọc; quan hệ đệ quy thì tách hai phía */
@@ -623,7 +637,7 @@ function drawChen(){
       let t=Math.min(30,len/2),lx,ly;
       for(;;t+=4){lx=p[0]+dx/len*t+nx*gap;ly=p[1]+dy/len*t+ny*gap;if(t>len*.45||Math.abs(lx-e.x)>=es.w/2+21||Math.abs(ly-e.y)>=es.h/2+10)break}
       avoid.push({x:lx,y:ly,w:40,h:18});
-      marks+=`<g class="${sel===r.id?'sel':''}"><title>Bấm để đổi bản số</title>${text(lx,ly+4,`(${r[key].min},${r[key].max})`,'tb mm','middle',`data-mult="${key}" data-of="${r.id}"`)}</g>`;
+      marks+=`<g class="${sel===r.id?'sel':''}"><title>Bấm để đổi bản số</title>${text(lx,ly+4,`(${n.c.min},${n.c.max})`,'tb mm','middle',`data-mult="${n.key}" data-of="${r.id}"`)}</g>`;
     }
     const w=Math.max(104,twd(r.name,13.5)+60),h=58;
     boxes.set(r.id,{x:m.x,y:m.y,w,h,k:'diamond'});avoid.push({x:m.x,y:m.y,w,h});
@@ -633,7 +647,7 @@ function drawChen(){
       const pos=attrPositions(m.x,m.y,r.attrs,blocked,110,75,avoid);
       for(const q of r.attrs){const p=pos.get(q.id);lines+=line(m.x,m.y,p.x,p.y);const c=edge(boxes.get(r.id),p.x,p.y);tips.push({kind:'attr',id:r.id,which:q.id,x:c[0],y:c[1]});nodes+=ellipseAttr(q,p,m.x,m.y,r.id,false)}
     }
-    nodes+=`<g class="node ${sel===r.id?'sel':''}" data-rel="${r.id}" data-id="${r.id}">${dia(0,'head rh')}${r.ident?dia(5,'ln rh'):''}${text(m.x,m.y+4.5,r.name,'rn')}</g>`;
+    nodes+=`<g class="node ${sel===r.id||linking===r.id?'sel':''}" data-rel="${r.id}" data-id="${r.id}">${dia(0,'head rh')}${r.ident?dia(5,'ln rh'):''}${text(m.x,m.y+4.5,r.name,'rn')}</g>`;
   }
   for(const e of d.entities){
     const s=size(e),pos=attrPositions(e.x,e.y,e.attrs,dirs.get(e.id),s.w/2+75,95,avoid);
@@ -646,15 +660,20 @@ function drawChen(){
 
 function drawCrow(){
   /* chọn cạnh cho từng đầu nối rồi chia đều các điểm trên cạnh */
-  const ends=[],links=[];
-  for(const r of d.relations){
-    const a=E(r.a),b=E(r.b),sa=size(a),sb=size(b);
+  const ends=[],links=[],hubs=[];
+  const wires=d.relations.flatMap(r=>{
+    if(!many(r))return[{r,a:E(r.a),b:E(r.b),ea:r.ea,eb:r.eb,keys:['eb','ea']}];
+    const hub={...diamondPos(r),id:r.id,name:r.name,attrs:r.attrs,color:0,rel:true};hubs.push(hub);
+    return parts(r).map(n=>({r,a:E(n.e),b:hub,ea:{min:1,max:'1'},eb:n.c,keys:[n.key],hub}));
+  });
+  for(const{r,a,b,ea,eb,keys,hub}of wires){
+    const sa=size(a),sb=size(b);
     let A,B;
-    if(r.a===r.b){A='R';B='T'}
+    if(a===b){A='R';B='T'}
     else if(Math.abs(b.x-a.x)-(sa.w+sb.w)/2>40){A=b.x>a.x?'R':'L';B=b.x>a.x?'L':'R'}
     else{A=b.y>a.y?'B':'T';B=b.y>a.y?'T':'B'}
-    const p={e:a,side:A,other:b,card:r.ea},q={e:b,side:B,other:a,card:r.eb};
-    ends.push(p,q);links.push({r,p,q});
+    const p={e:a,side:A,other:b,card:ea},q={e:b,side:B,other:a,card:eb};
+    ends.push(p,q);links.push({r,p,q,keys,hub});
   }
   const groups={};
   for(const n of ends)(groups[n.e.id+n.side]??=[]).push(n);
@@ -668,22 +687,22 @@ function drawCrow(){
     });
   }
   let out='';
-  for(const{r,p,q}of links){
-    tips.push({kind:'rel',id:r.id,which:'a',x:p.x,y:p.y},{kind:'rel',id:r.id,which:'b',x:q.x,y:q.y});
+  for(const{r,p,q,keys,hub}of links){
+    tips.push({kind:'rel',id:r.id,which:keys[0],x:p.x,y:p.y});if(keys[1])tips.push({kind:'rel',id:r.id,which:keys[1],x:q.x,y:q.y});
     let pts;
-    if(r.a===r.b){
+    if(p.e===q.e){
       const s=size(p.e),ex=p.e.x+s.w/2+50+r.ox,ey=p.e.y-s.h/2-50+r.oy;
       pts=[[p.x,p.y],[ex,p.y],[ex,ey],[q.x,ey],[q.x,q.y]];
     }else{
       /* đi vuông góc; nếu đoạn giữa xuyên qua thực thể khác thì dời sang gần một đầu */
-      const h=p.v[0]!==0,k=h?0:1,off=h?r.ox:r.oy,from=h?p.x:p.y,to=h?q.x:q.y;
+      const h=p.v[0]!==0,k=h?0:1,off=hub?0:h?r.ox:r.oy,from=h?p.x:p.y,to=h?q.x:q.y;
       const route=m=>h?[[p.x,p.y],[m,p.y],[m,q.y],[q.x,q.y]]:[[p.x,p.y],[p.x,m],[q.x,m],[q.x,q.y]];
       const hits=v=>d.entities.filter(e=>e!==p.e&&e!==q.e).reduce((n,e)=>{const s=size(e);return n+v.slice(1).filter((b,i)=>{const a=v[i];return Math.max(a[0],b[0])>e.x-s.w/2&&Math.min(a[0],b[0])<e.x+s.w/2&&Math.max(a[1],b[1])>e.y-s.h/2&&Math.min(a[1],b[1])<e.y+s.h/2}).length},0);
       pts=route((from+to)/2+off);
       if(!off){let best=hits(pts);for(const m of[from+p.v[k]*40,to+q.v[k]*40]){const c=route(m),n=hits(c);if(n<best){best=n;pts=c}}}
     }
     const path='M'+pts.map(v=>v.join(' ')).join(' L');
-    let s=`<g class="node ${sel===r.id?'sel':''}" data-rel="${r.id}" data-id="${r.id}"><path d="${path}" class="ln wire ${r.ident?'':'dash'}"/><path d="${path}" class="hit"/>`;
+    let s=`<g class="node ${sel===r.id?'sel':''}" ${hub?'':`data-rel="${r.id}"`} data-id="${r.id}"><path d="${path}" class="ln wire ${r.ident?'':'dash'}"/><path d="${path}" class="hit"/>`;
     for(const n of[p,q]){
       const[ux,uy]=n.v,at=(t,o)=>[n.x+ux*t-uy*o,n.y+uy*t+ux*o];
       const seg=(a,b)=>line(a[0],a[1],b[0],b[1]);
@@ -693,12 +712,12 @@ function drawCrow(){
       else{const c=at(21,0);s+=`<circle cx="${c[0]}" cy="${c[1]}" r="5" class="box zero"/>`}
     }
     const i=Math.floor((pts.length-1)/2),lx=(pts[i][0]+pts[i+1][0])/2,ly=(pts[i][1]+pts[i+1][1])/2;
-    out+=s+text(lx,ly-6,r.name,'tm rl')+'</g>';
+    out+=s+(hub?'':text(lx,ly-6,r.name,'tm rl'))+'</g>';
   }
-  for(const e of d.entities){
+  for(const e of[...d.entities,...hubs]){
     const s=size(e),x=e.x-s.w/2,y=e.y-s.h/2;
     boxes.set(e.id,{x:e.x,y:e.y,w:s.w,h:s.h,k:'rect'});
-    let g=`<g class="node c${e.color} ${sel===e.id||linking===e.id?'sel':''}" data-ent="${e.id}" data-id="${e.id}">${rect(x,y,s.w,s.h,'box tbl',8)}<path class="head eh" d="M${x} ${y+30}V${y+8}q0-8 8-8H${x+s.w-8}q8 0 8 8v22Z"/>${text(e.x,y+20,e.name,'tb et')}`;
+    let g=`<g class="node c${e.color} ${sel===e.id||linking===e.id?'sel':''}" data-${e.rel?'rel':'ent'}="${e.id}" data-id="${e.id}">${rect(x,y,s.w,s.h,'box tbl',8)}<path class="head eh" d="M${x} ${y+30}V${y+8}q0-8 8-8H${x+s.w-8}q8 0 8 8v22Z"/>${text(e.x,y+20,e.name,'tb et')}`;
     if(e.weak)g+=rect(x-4,y-4,s.w+8,s.h+8,'ln',9);
     e.attrs.forEach((a,i)=>{
       const ay=y+48+i*22;
@@ -773,8 +792,13 @@ function moveAttr(from,attrId,to){
 }
 function reconnect(n,x,y){
   if(n.kind==='rel'){
-    const to=boxAt(x,y,id=>!!E(id)),r=R(n.id);
-    if(to&&to!==r[n.which]){r[n.which]=to;r.ox=r.oy=0;return changed()}
+    const to=boxAt(x,y,id=>!!E(id)),r=R(n.id),list=parts(r),end=list.find(p=>p.key===n.which);
+    if(to&&to!==end.e){
+      if(many(r)){
+        if(list.some(p=>p.e===to))toast('Thực thể này đã nối với quan hệ rồi.');
+        else{still(r,()=>{end.e=to;setParts(r,list)});return changed()}
+      }else{end.e=to;setParts(r,list);r.ox=r.oy=0;return changed()}
+    }
   }else if(n.kind==='link'){
     const l=L(n.id),other=l[n.which==='from'?'to':'from'],to=boxAt(x,y,id=>id!==other);
     if(to&&to!==l[n.which]){l[n.which]=to;return changed()}
@@ -798,7 +822,7 @@ function placeBar(){
   const isE=!!(E(sel)||S(sel)),key=sel+':'+o.color;
   if(bar.dataset.key!==key){
     bar.dataset.key=key;
-    bar.innerHTML=(isE?SWATCH.map((c,i)=>`<button class="sw ${o.color===i?'cur':''}" style="background:${c}" data-color="${i}" title="Màu ${i+1}" aria-label="Màu ${i+1}"></button>`).join('')+'<button data-do="link">Nối</button><button data-do="dup">Nhân bản</button>':'')+'<button data-do="del" class="danger">Xoá</button>';
+    bar.innerHTML=(isE?SWATCH.map((c,i)=>`<button class="sw ${o.color===i?'cur':''}" style="background:${c}" data-color="${i}" title="Màu ${i+1}" aria-label="Màu ${i+1}"></button>`).join('')+'<button data-do="link">Nối</button><button data-do="dup">Nhân bản</button>':R(sel)?'<button data-do="link">Nối thêm</button>':'')+'<button data-do="del" class="danger">Xoá</button>';
   }
   bar.hidden=false;
   const r=n.getBoundingClientRect(),st=$('stage').getBoundingClientRect();
@@ -861,12 +885,13 @@ function panel(){
     <label>Thuộc tính</label>${attrRows(e.attrs)}
     <div class="row" style="margin-top:14px"><button data-act="link">Nối từ đây</button><button data-act="dup">Nhân bản</button><button data-act="del" class="danger">Xoá</button></div>`;
   }else if(r){
-    const a=E(r.a),b=E(r.b);
-    const card=(end,from,to)=>`<div class="card">Mỗi <b>${esc(from.name)}</b> liên kết với<div class="row" style="margin:5px 0">
-      ít nhất <select data-card="${end}.min" aria-label="Tối thiểu"><option value="0"${r[end].min?'':' selected'}>0</option><option value="1"${r[end].min?' selected':''}>1</option></select>
-      nhiều nhất <select data-card="${end}.max" aria-label="Tối đa"><option${r[end].max==='1'?' selected':''}>1</option><option${r[end].max==='N'?' selected':''}>N</option></select></div><b>${esc(to.name)}</b></div>`;
+    const ends=parts(r),multiEnd=many(r);
+    const card=({key,e,c},i)=>`<div class="card">${multiEnd?`<button data-act="unlink" data-end-key="${key}" class="danger">Bỏ nối</button>Số lần <b>${esc(E(e).name)}</b> tham gia`:`Mỗi <b>${esc(E(e).name)}</b> liên kết với`}<div class="row" style="margin:5px 0">
+      ít nhất <select data-card="${key}.min" aria-label="Tối thiểu"><option value="0"${c.min?'':' selected'}>0</option><option value="1"${c.min?' selected':''}>1</option></select>
+      nhiều nhất <select data-card="${key}.max" aria-label="Tối đa"><option${c.max==='1'?' selected':''}>1</option><option${c.max==='N'?' selected':''}>N</option></select></div>${multiEnd?'':`<b>${esc(E(ends[1-i].e).name)}</b>`}</div>`;
     side.innerHTML=`${head('Mối quan hệ')}<label for="nm">Tên</label><input type="text" id="nm" data-f="rname" value="${esc(r.name)}">
-    ${card('eb',a,b)}${card('ea',b,a)}
+    ${ends.map(card).join('')}
+    <button data-act="link">+ Nối thêm thực thể</button>
     <div class="flags"><button data-act="ident" class="${r.ident?'on':''}">Quan hệ xác định (cho thực thể yếu)</button></div>
     <label>Thuộc tính của quan hệ</label>${attrRows(r.attrs,true)}
     <div class="row" style="margin-top:14px">${d.notation==='chen'||r.ox||r.oy?'<button data-act="center">Đặt lại vị trí</button>':''}<button data-act="del" class="danger">Xoá</button></div>`;
@@ -877,7 +902,7 @@ function buttons(){
   $('undo').disabled=hi<=0;$('redo').disabled=hi>=hist.length-1;
   $('nChen').classList.toggle('on',d.notation==='chen');$('nCrow').classList.toggle('on',d.notation==='crow');
   $('addR').classList.toggle('on',linking!==null);
-  $('hint').textContent=linking!==null?(linking?'Bấm hình thứ hai. Bấm lại thực thể cũ để tạo quan hệ đệ quy. Esc để huỷ.':'Bấm hình thứ nhất. Esc để huỷ.'):'';
+  $('hint').textContent=linking!==null?(R(linking)?'Bấm thực thể muốn nối thêm vào quan hệ này. Esc để huỷ.':linking?'Bấm hình thứ hai. Bấm lại thực thể cũ để tạo quan hệ đệ quy. Esc để huỷ.':'Bấm hình thứ nhất. Esc để huỷ.'):'';
   const empty=linking===null&&!d.entities.length&&!d.shapes.length;$('stage').classList.toggle('empty',empty);ringSync();
   titleBlock();
 }
@@ -901,7 +926,7 @@ side.addEventListener('input',ev=>{
 });
 side.addEventListener('change',ev=>{
   const t=ev.target,o=current();if(!o)return;
-  if(t.dataset.card){const[end,f]=t.dataset.card.split('.');o[end][f]=f==='min'?+t.value:t.value;draw()}
+  if(t.dataset.card){const[end,f]=t.dataset.card.split('.');part(o,end).c[f]=f==='min'?+t.value:t.value;draw()}
   commit();
 });
 side.addEventListener('keydown',ev=>{
@@ -926,6 +951,7 @@ side.addEventListener('click',ev=>{
   else if(act==='delA'){o.attrs=o.attrs.filter(a=>a.id!==b.closest('[data-a]').dataset.a);changed()}
   else if(act==='weak'){o.weak=!o.weak;changed()}
   else if(act==='ident'){o.ident=!o.ident;changed()}
+  else if(act==='unlink'){keepRest(o,p=>p.key!==b.dataset.endKey);changed()}
   else if(act==='center'){o.ox=o.oy=0;o.attrs.forEach(a=>{delete a.dx;delete a.dy});changed()}
   else if(act==='auto'){[...d.entities,...d.relations].forEach(x=>x.attrs.forEach(a=>{delete a.dx;delete a.dy}));changed()}
   else if(act==='del')remove();
@@ -962,9 +988,16 @@ function prune(){
   const ids=new Set([...d.entities,...d.relations,...d.shapes,...[...d.entities,...d.relations].flatMap(o=>o.attrs)].map(o=>o.id));
   d.links=d.links.filter(l=>ids.has(l.from)&&ids.has(l.to));
 }
+/* bỏ bớt đầu nối; còn dưới hai đầu thì quan hệ không giữ được nữa */
+function keepRest(r,ok){
+  const list=parts(r),rest=list.filter(ok);
+  if(rest.length<2)return false;
+  if(rest.length<list.length)still(r,()=>setParts(r,rest));
+  return true;
+}
 function remove(){
   const gone=multi.size?new Set(multi):new Set(current()?[sel]:[]);if(!gone.size)return;
-  d.relations=d.relations.filter(r=>!gone.has(r.id)&&!gone.has(r.a)&&!gone.has(r.b));
+  d.relations=d.relations.filter(r=>!gone.has(r.id)&&keepRest(r,p=>!gone.has(p.e)));
   d.entities=d.entities.filter(e=>!gone.has(e.id));
   d.shapes=d.shapes.filter(e=>!gone.has(e.id));
   d.links=d.links.filter(e=>!gone.has(e.id));
@@ -1050,7 +1083,7 @@ svg.addEventListener('pointermove',ev=>{
     const n=drag.n,far=tips.find(q=>q.kind===n.kind&&q.id===n.id&&q.which!==n.which);
     let from=far;
     if(n.kind==='attr')from=boxes.get(n.which);
-    else if(n.kind==='rel'&&d.notation==='chen')from=boxes.get(n.id);
+    else if(n.kind==='rel'&&boxes.has(n.id))from=boxes.get(n.id);
     Object.entries({x1:from.x,y1:from.y,x2:wx,y2:wy}).forEach(([k,v])=>l.setAttribute(k,v));
     return;
   }
@@ -1083,11 +1116,11 @@ function up(ev){
   if(g.kind==='conn'){
     if(ev.type==='pointercancel')return draw();
     const o=boxes.get(g.from),[dx,dy]=g.dir;
-    if(!g.moved)return R(g.from)?(linking=g.from,draw(),buttons()):spawn(g.from,o.x+dx*(E(g.from)?440:o.w+90),o.y+dy*(E(g.from)?300:o.h+80));
+    if(!g.moved)return R(g.from)?spawn(g.from,...besideRel(o,dx,dy)):spawn(g.from,o.x+dx*(E(g.from)?440:o.w+90),o.y+dy*(E(g.from)?300:o.h+80));
     const t=document.elementFromPoint(ev.clientX,ev.clientY),n=t&&t.closest('#world [data-id]');
     const to=n&&!n.dataset.link&&(n.dataset.attr||n.dataset.id);
     if(to&&to!==g.from)join(g.from,to);
-    else if(!to&&!R(g.from)){const[x,y]=local(ev);spawn(g.from,(x-view.x)/view.k,(y-view.y)/view.k)}
+    else if(!to){const[x,y]=local(ev);spawn(g.from,(x-view.x)/view.k,(y-view.y)/view.k)}
     else draw();
     return;
   }
@@ -1114,7 +1147,8 @@ function up(ev){
 function makeRoom(r){
   if(d.notation!=='chen'||r.a===r.b)return;
   const m=diamondPos(r);
-  for(const e of[E(r.a),E(r.b)]){
+  for(const{e:id}of parts(r)){
+    const e=E(id);
     const t=Math.atan2(m.y-e.y,m.x-e.x);
     for(const a of e.attrs){
       if(a.dx==null)continue;
@@ -1127,19 +1161,36 @@ function connect(a,b){
   const r=relation('QuanHe'+(d.relations.length+1),a,b,{min:a===b?0:1,max:'1'},{min:0,max:'N'});
   d.relations.push(r);makeRoom(r);linking=null;sel=r.id;changed();bloom(r.id);
 }
-/* hai thực thể thì tạo mối quan hệ (dùng cho SQL), còn lại là đường nối tự do */
+/* nối thêm một thực thể vào quan hệ có sẵn (quan hệ ba ngôi trở lên) */
+function addEnd(r,id){
+  linking=null;
+  if(parts(r).some(p=>p.e===id)){toast('Thực thể này đã nối với quan hệ rồi.');return all()}
+  (r.more??=[]).push({e:id,c:{min:0,max:'N'}});
+  /* đã có đường nối trơn giữa hai ô này thì thay bằng đầu nối thật */
+  d.links=d.links.filter(l=>!(l.from===r.id&&l.to===id||l.from===id&&l.to===r.id));
+  makeRoom(r);sel=r.id;changed();
+}
+/* chỗ trống gần quan hệ để đặt thực thể mới: ưu tiên hướng vừa bấm rồi xoay dần sang hai bên */
+function besideRel(o,dx,dy){
+  const base=Math.atan2(dy,dx),free=([x,y])=>![...boxes.values()].some(b=>Math.abs(b.x-x)<b.w/2+75&&Math.abs(b.y-y)<b.h/2+40);
+  const at=[0,1,-1,2,-2,3,-3,4].flatMap(i=>[1,1.35].map(k=>[o.x+Math.cos(base+i*Math.PI/4)*280*k,o.y+Math.sin(base+i*Math.PI/4)*210*k]));
+  return at.find(free)||at[0];
+}
+/* hai thực thể thì tạo mối quan hệ, thực thể với quan hệ thì thêm đầu nối (đều dùng cho SQL), còn lại là đường nối tự do */
 function join(a,b){
   if(E(a)&&E(b))return connect(a,b);
+  if(R(a)&&E(b))return addEnd(R(a),b);
+  if(E(a)&&R(b))return addEnd(R(b),a);
   if(a===b){linking=null;return all()}
   const l={id:uid(),from:a,to:b,label:'',bx:0,by:0,arrow:false,dash:false};
   d.links.push(l);linking=null;sel=l.id;changed();
 }
 function spawn(from,x,y){
   x=Math.round(x/5)*5;y=Math.round(y/5)*5;
-  const a=E(from);
-  if(a){
+  const a=E(from),r=R(from);
+  if(a||r){
     const b=entity('ThucThe'+(d.entities.length+1),x,y,[attr('id','INT',{pk:true})]);
-    b.color=nextColor();d.entities.push(b);connect(a.id,b.id);sel=b.id;all();
+    b.color=nextColor();d.entities.push(b);a?connect(a.id,b.id):addEnd(r,b.id);sel=b.id;all();bloom(b.id);
   }else{
     const c={...S(from),id:uid(),x,y,text:''};d.shapes.push(c);join(from,c.id);sel=c.id;all();
   }
@@ -1174,8 +1225,8 @@ function editInline(g){
 
 /* bấm vào bản số trên sơ đồ để chọn lại */
 function openMult(t){
-  const r=R(t.dataset.of),key=t.dataset.mult,who=E(key==='eb'?r.a:r.b),m=$('mult');
-  m.innerHTML=`<span>Mỗi <b>${esc(who.name)}</b></span>`+['0,1','1,1','0,N','1,N'].map(v=>`<button data-v="${v}" class="${v===r[key].min+','+r[key].max?'on':''}">(${v})</button>`).join('');
+  const r=R(t.dataset.of),key=t.dataset.mult,end=part(r,key),who=E(end.e),m=$('mult');
+  m.innerHTML=`<span>Mỗi <b>${esc(who.name)}</b></span>`+['0,1','1,1','0,N','1,N'].map(v=>`<button data-v="${v}" class="${v===end.c.min+','+end.c.max?'on':''}">(${v})</button>`).join('');
   m.dataset.of=r.id;m.dataset.mult=key;m.hidden=false;
   const b=t.getBoundingClientRect(),st=$('stage').getBoundingClientRect();
   m.style.left=Math.max(8,Math.min(st.width-m.offsetWidth-8,b.left-st.left+b.width/2-m.offsetWidth/2))+'px';
@@ -1184,7 +1235,7 @@ function openMult(t){
 }
 $('mult').onclick=ev=>{
   const v=ev.target.closest('[data-v]'),m=$('mult'),r=v&&R(m.dataset.of);if(!r)return;
-  const[min,max]=v.dataset.v.split(',');r[m.dataset.mult]={min:+min,max};m.hidden=true;changed();
+  const[min,max]=v.dataset.v.split(',');Object.assign(part(r,m.dataset.mult).c,{min:+min,max});m.hidden=true;changed();
 };
 
 /* ---------- lệnh ---------- */
@@ -1243,7 +1294,7 @@ function toSQL(){
     if(cols.length)fks.push({child,cols,parent,pcols:parent.pk.slice()});
     return cols;
   }
-  const oneMany=r=>r.ea.max==='N'&&r.eb.max==='N'?null:
+  const oneMany=r=>many(r)||r.ea.max==='N'&&r.eb.max==='N'?null:
     (r.ea.max==='1'&&r.eb.max==='N')?{p:r.a,c:r.b,end:r.ea}:
     (r.ea.max==='N')?{p:r.b,c:r.a,end:r.eb}:
     (r.ea.min===0&&r.eb.min===1)?{p:r.b,c:r.a,end:r.eb,one:true}:{p:r.a,c:r.b,end:r.ea,one:true};
@@ -1264,11 +1315,13 @@ function toSQL(){
   d.relations.filter(r=>!r.ident&&oneMany(r)).forEach(link);
   const extra=[];
   for(const r of d.relations.filter(r=>!oneMany(r))){
-    const a=tables.get(r.a),b=tables.get(r.b);
-    if(!a.pk.length||!b.pk.length){notes.push(`Quan hệ "${r.name}" thiếu khoá chính ở một đầu nên bỏ qua.`);continue}
+    const ends=parts(r);
+    if(ends.some(n=>!tables.get(n.e).pk.length)){notes.push(`Quan hệ "${r.name}" thiếu khoá chính ở một đầu nên bỏ qua.`);continue}
     const t=table(r.name);
-    const c1=ref(t,a,'',true),c2=ref(t,b,r.a===r.b?'lienQuan':'',true);
-    t.pk=[...c1,...c2];
+    const cols=ends.map((n,i)=>ref(t,tables.get(n.e),ends.findIndex(m=>m.e===n.e)<i?'lienQuan':'',true));
+    /* thực thể chỉ tham gia tối đa một lần thì khoá của nó đủ xác định cả dòng */
+    const once=many(r)?cols.filter((_,i)=>ends[i].c.max==='1'):[];
+    t.pk=once[0]||cols.flat();for(const u of once.slice(1))t.uq.push(u.map(c=>c.name));
     for(const x of r.attrs)if(!x.multi&&!x.derived)col(t,x.name,x.type,{nn:x.nn});
     extra.push(t);
   }
@@ -1393,8 +1446,8 @@ function thumb(data){
   }
   for(const r of d.relations){
     const a=at.get(r.a),b=at.get(r.b);if(!a||!b)continue;
-    if(!chen){wire(a,b);continue}
-    const m=diamondPos(r);at.set(r.id,[m.x,m.y]);add(m.x,m.y,112,72);wire(a,[m.x,m.y],b);
+    if(!chen&&!many(r)){wire(a,b);continue}
+    const m=diamondPos(r);at.set(r.id,[m.x,m.y]);add(m.x,m.y,112,72);wire(a,[m.x,m.y],b);for(const x of r.more||[])if(at.has(x.e))wire(at.get(x.e),[m.x,m.y]);
     nodes+=`<polygon class="te" points="${m.x},${m.y-36} ${m.x+56},${m.y} ${m.x},${m.y+36} ${m.x-56},${m.y}"/>`;
   }
   for(const l of d.links){const a=at.get(l.from),b=at.get(l.to);if(a&&b)wire(a,b)}
