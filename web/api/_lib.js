@@ -12,19 +12,22 @@ const DAYS = 30;
 const CLIENT_ID = '380539598375-t821sf3tk5dta5e21kqhagaf4lb868kk.apps.googleusercontent.com';
 export const googleClientId = () => process.env.GOOGLE_CLIENT_ID || CLIENT_ID;
 
+/* kho ERDSTUDIO (mã kho không phải bí mật). Nếu dự án được nối với kho thì biến BLOB_STORE_ID được ưu tiên. */
+const STORE = { storeId: process.env.BLOB_STORE_ID || 'store_cRCAaLajoO251B09' };
+
 /* kho riêng tư trên Vercel Blob; bài thử thay bằng kho trong bộ nhớ */
 export const deps = {
   googleKeys: createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs')),
   store: {
     async read(path) {
       /* xin bản không nén: bản nén có thể mang etag yếu (W/"…"), đem nó đi ghi đè sẽ bị từ chối */
-      const found = await get(path, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
+      const found = await get(path, { ...STORE, access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
       if (!found || found.statusCode !== 200) return null;
       return { text: await new Response(found.stream).text(), etag: found.blob.etag.replace(/^W\//, '') };
     },
     /* không có etag: chỉ tạo mới; có etag: chỉ ghi đè đúng bản vừa đọc */
     async write(path, text, etag) {
-      await put(path, text, { access: 'private', addRandomSuffix: false, contentType: 'application/json',
+      await put(path, text, { ...STORE, access: 'private', addRandomSuffix: false, contentType: 'application/json',
         ...(etag ? { ifMatch: etag } : { allowOverwrite: false }) });
     }
   }
