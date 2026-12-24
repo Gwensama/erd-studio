@@ -9,7 +9,7 @@ const DAYS = 30;
 
 /* Client ID của Google không phải bí mật (trình duyệt nào cũng thấy), nên để thẳng ở đây được.
    Nếu trên Vercel có biến GOOGLE_CLIENT_ID thì biến đó được ưu tiên. Không bao giờ ghi Client secret vào mã. */
-const CLIENT_ID = '';
+const CLIENT_ID = '380539598375-t821sf3tk5dta5e21kqhagaf4lb868kk.apps.googleusercontent.com';
 export const googleClientId = () => process.env.GOOGLE_CLIENT_ID || CLIENT_ID;
 
 /* kho riêng tư trên Vercel Blob; bài thử thay bằng kho trong bộ nhớ */
