@@ -1,6 +1,6 @@
-import { googleClientId, json, readJson, sessionCookie, verifyGoogle } from './_lib.js';
+import { googleClientId, guard, json, readJson, sessionCookie, verifyGoogle } from './_lib.js';
 
-export async function POST(request) {
+export const POST = guard(async request => {
   const clientId = googleClientId();
   if (!clientId) return json({ error: 'config' }, 503);
   const body = await readJson(request, 10_000);
@@ -8,4 +8,4 @@ export async function POST(request) {
   let user;
   try { user = await verifyGoogle(body.credential, clientId); } catch { return json({ error: 'google' }, 401); }
   return json({ user }, 200, { 'Set-Cookie': await sessionCookie(user.sub) });
-}
+});

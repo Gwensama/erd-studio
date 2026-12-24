@@ -33,6 +33,15 @@ export const json = (body, status = 200, headers = {}) => new Response(JSON.stri
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }
 });
 
+/* kho lỗi (chưa tạo, chưa nối vào dự án…) thì trả lời rõ ràng thay vì sập; chi tiết nằm trong log của Vercel */
+export const guard = handler => async request => {
+  try { return await handler(request); } catch (e) {
+    console.error(e);
+    const why = String(e?.message);
+    return why.startsWith('Vercel Blob:') ? json({ error: 'store', why: why.slice(0, 160) }, 503) : json({ error: 'server' }, 500);
+  }
+};
+
 /* chỉ nhận JSON: trang khác không gửi được kiểu này kèm cookie của người dùng */
 export async function readJson(request, limit) {
   if (!(request.headers.get('content-type') || '').startsWith('application/json')) return null;

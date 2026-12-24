@@ -1,5 +1,5 @@
 // gộp sơ đồ trên trình duyệt với sơ đồ đã lưu của tài khoản: bản sửa sau cùng thắng
-import { deps, json, readJson, signedIn } from './_lib.js';
+import { deps, guard, json, readJson, signedIn } from './_lib.js';
 
 const ID = /^[a-z0-9]{1,40}$/i;
 const MAX_BOARD = 600_000;
@@ -22,7 +22,7 @@ export function merge(doc, changes, gone, now = Date.now()) {
   return { boards, gone: removed };
 }
 
-export async function POST(request) {
+export const POST = guard(async request => {
   const user = await signedIn(request);
   if (!user) return json({ error: 'signin' }, 401);
   const body = await readJson(request, MAX_ALL);
@@ -44,4 +44,4 @@ export async function POST(request) {
       gone: next.gone
     });
   }
-}
+});

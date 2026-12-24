@@ -103,13 +103,13 @@
   async function signIn({ credential }) {
     try {
       const res = await post('/api/login', JSON.stringify({ credential }));
-      if (!res.ok) throw new Error(res.status);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       const who = (await res.json()).user;
       if (!user) { if (cur) goHome(); adopt(who.sub); }
       localStorage.setItem(ACCOUNT, JSON.stringify(who));
       location.reload();
-    } catch {
-      toast('Chưa đăng nhập được. Bạn thử lại nhé.');
+    } catch (e) {
+      toast(e.message === 'store' ? 'Máy chủ chưa có kho lưu sơ đồ nên chưa đăng nhập được.' : 'Chưa đăng nhập được. Bạn thử lại nhé.');
     }
   }
   async function signOut() {
