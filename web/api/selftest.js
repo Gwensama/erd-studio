@@ -7,6 +7,7 @@ export async function GET(request) {
   const out = {
     env: Object.keys(process.env).filter(k => /BLOB|STORE_ID|READ_WRITE/i.test(k)), // chỉ tên biến, không có giá trị
     oidc: !!(request.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN),
+    duAn: process.env.VERCEL_PROJECT_ID, // mã dự án, không phải bí mật
     steps: []
   };
   try {
