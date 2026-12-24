@@ -5,7 +5,7 @@
   "buildCommand": "cd web && node build.js",
   "outputDirectory": "web/dist",
   "regions": [
-    "sin1"
+    "iad1"
   ],
   "headers": [
     {
