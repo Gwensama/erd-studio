@@ -1,5 +1,5 @@
-import { json } from './_lib.js';
+import { googleClientId, json } from './_lib.js';
 
 export function GET() {
-  return json({ clientId: process.env.GOOGLE_CLIENT_ID || '' });
+  return json({ clientId: googleClientId() });
 }

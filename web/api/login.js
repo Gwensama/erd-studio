@@ -1,7 +1,7 @@
-import { json, readJson, sessionCookie, verifyGoogle } from './_lib.js';
+import { googleClientId, json, readJson, sessionCookie, verifyGoogle } from './_lib.js';
 
 export async function POST(request) {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientId = googleClientId();
   if (!clientId) return json({ error: 'config' }, 503);
   const body = await readJson(request, 10_000);
   if (typeof body?.credential !== 'string') return json({ error: 'request' }, 400);

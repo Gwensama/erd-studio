@@ -7,6 +7,11 @@ import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 const COOKIE = 'erd_session';
 const DAYS = 30;
 
+/* Client ID của Google không phải bí mật (trình duyệt nào cũng thấy), nên để thẳng ở đây được.
+   Nếu trên Vercel có biến GOOGLE_CLIENT_ID thì biến đó được ưu tiên. Không bao giờ ghi Client secret vào mã. */
+const CLIENT_ID = '';
+export const googleClientId = () => process.env.GOOGLE_CLIENT_ID || CLIENT_ID;
+
 /* kho riêng tư trên Vercel Blob; bài thử thay bằng kho trong bộ nhớ */
 export const deps = {
   googleKeys: createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs')),
