@@ -1,4 +1,4 @@
-// Chỉ có trên bản web: đăng nhập Google, mỗi tài khoản một ngăn lưu riêng, đồng bộ sơ đồ giữa các máy.
+// Chỉ có trên bản web: mỗi tài khoản một ngăn lưu riêng, đồng bộ sơ đồ giữa các máy. Hộp đăng nhập ở auth.js.
 // Được nạp trước mã của trang để trang biết đang dùng ngăn lưu nào (ERD_SPACE).
 (() => {
   const ACCOUNT = 'erd-account';
@@ -100,18 +100,13 @@
     localStorage.removeItem('erd-app-v1');
     localStorage.setItem(`erd-app-v1-u-${sub}-migrated`, '1');
   }
-  async function signIn({ credential }) {
-    try {
-      const res = await post('/api/login', JSON.stringify({ credential }));
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
-      const who = (await res.json()).user;
-      if (!user) { if (cur) goHome(); adopt(who.sub); }
-      localStorage.setItem(ACCOUNT, JSON.stringify(who));
-      location.reload();
-    } catch (e) {
-      toast(e.message === 'store' ? 'Máy chủ chưa có kho lưu sơ đồ nên chưa đăng nhập được.' : 'Chưa đăng nhập được. Bạn thử lại nhé.');
-    }
+  /* đăng nhập xong (Google hay email): sơ đồ khách vào tài khoản rồi tải lại trang */
+  function finish(who) {
+    if (!user) { if (cur) goHome(); adopt(who.sub); }
+    localStorage.setItem(ACCOUNT, JSON.stringify(who));
+    location.reload();
   }
+  window.ERD_ACCOUNT = { user, finish };
   async function signOut() {
     if (cur) goHome(); // ghi sơ đồ đang mở trước khi rời tài khoản
     await running;
@@ -120,44 +115,22 @@
     // đã lưu hết lên tài khoản thì xoá bản trên máy, để người dùng chung máy không thấy
     if (saved) for (const k of [base, ...keys(base + '-')]) localStorage.removeItem(k);
     localStorage.removeItem(ACCOUNT);
+    window.ERD_AUTH.showNextTime();
     window.google?.accounts.id.disableAutoSelect();
     location.reload();
+  }
+  function loginButton(text) {
+    if (box.querySelector('.open')) return;
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'pri open'; button.textContent = text;
+    button.onclick = () => window.ERD_AUTH.open();
+    box.append(button);
   }
   function expired() {
     lapsed = true; // đăng nhập lại thì trang được tải lại
     box.querySelector('.who')?.classList.add('expired');
     note('Phiên đã hết, bấm đăng nhập lại');
-    googleButton();
-  }
-
-  let clientId;
-  async function googleButton() {
-    let slot = box.querySelector('.gbtn');
-    if (!slot) { slot = document.createElement('div'); slot.className = 'gbtn'; box.append(slot); }
-    clientId ??= await fetch('/api/config').then(r => r.json()).then(c => c.clientId).catch(() => '');
-    if (!clientId) {
-      slot.innerHTML = '<button type="button">Đăng nhập bằng Google</button>';
-      slot.firstChild.onclick = () => toast('Đăng nhập Google chưa được cấu hình xong.');
-      return;
-    }
-    const draw = () => {
-      google.accounts.id.initialize({ client_id: clientId, callback: signIn });
-      slot.innerHTML = '';
-      google.accounts.id.renderButton(slot, {
-        theme: document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline',
-        size: 'large', shape: 'pill', text: 'signin_with', locale: 'vi', width: 226
-      });
-    };
-    if (window.google?.accounts) return draw();
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.onload = () => {
-      draw();
-      new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ['data-theme'] });
-    };
-    script.onerror = () => { slot.textContent = 'Không tải được nút đăng nhập Google.'; };
-    document.head.append(script);
+    loginButton('Đăng nhập lại');
   }
 
   function mount() {
@@ -170,15 +143,15 @@
 #acct .who i{display:grid;place-items:center;background:var(--signal);color:#fff;font:600 14px var(--ui);font-style:normal}
 #acct .who div{min-width:0;display:flex;flex-direction:column}
 #acct .who b{font:600 13px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#acct .gbtn{min-height:44px;display:flex;justify-content:center;color-scheme:light}
-#acct .gbtn button{justify-content:center;border:1px solid var(--line);border-radius:999px;height:40px}`;
+#acct .open{justify-content:center;margin:0;padding:9px 12px}`;
     document.head.append(style);
     box = document.createElement('div');
     box.id = 'acct';
     document.querySelector('#rail .foot').prepend(box);
     if (!user) {
       box.innerHTML = '<small>Đăng nhập để sơ đồ đi theo bạn trên mọi máy.</small>';
-      googleButton();
+      loginButton('Đăng nhập / Tạo tài khoản');
+      if (window.ERD_AUTH.firstVisit()) setTimeout(() => window.ERD_AUTH.open({ quiet: true }), 700);
       return;
     }
     box.innerHTML = '<div class="who"><div><b></b><small>Đang tải sơ đồ…</small></div></div><button type="button" class="out">Đăng xuất</button>';

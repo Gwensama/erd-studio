@@ -2,10 +2,15 @@
   "name": "erd-studio-web",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
-  "scripts": { "build": "node build.js" },
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "node build.js"
+  },
   "dependencies": {
     "@vercel/blob": "^3.0.1",
-    "jose": "^6.3.1"
+    "jose": "^6.3.1",
+    "nodemailer": "^11.1.0"
   }
 }
