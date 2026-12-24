@@ -17,9 +17,10 @@ export const deps = {
   googleKeys: createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs')),
   store: {
     async read(path) {
-      const found = await get(path, { access: 'private', useCache: false });
+      /* xin bản không nén: bản nén có thể mang etag yếu (W/"…"), đem nó đi ghi đè sẽ bị từ chối */
+      const found = await get(path, { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } });
       if (!found || found.statusCode !== 200) return null;
-      return { text: await new Response(found.stream).text(), etag: found.blob.etag };
+      return { text: await new Response(found.stream).text(), etag: found.blob.etag.replace(/^W\//, '') };
     },
     /* không có etag: chỉ tạo mới; có etag: chỉ ghi đè đúng bản vừa đọc */
     async write(path, text, etag) {
